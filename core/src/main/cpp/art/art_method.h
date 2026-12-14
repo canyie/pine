@@ -42,7 +42,7 @@ namespace pine::art {
         }
 
         static ArtMethod* New() {
-            return static_cast<ArtMethod*>(malloc(size));
+            return static_cast<ArtMethod*>(Android::CreateCalleeSaveMethod() ?: malloc(size));
         }
 
         static void* GetQuickToInterpreterBridge() {
