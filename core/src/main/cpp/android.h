@@ -92,6 +92,13 @@ namespace pine {
             }
         }
 
+        static void* CreateCalleeSaveMethod() {
+            if (create_callee_save_method_) {
+                return create_callee_save_method_(runtime_);
+            }
+            return nullptr;
+        }
+
         static constexpr int kK = 19;
         static constexpr int kL = 21;
         static constexpr int kLMr1 = 22;
@@ -108,6 +115,8 @@ namespace pine {
         static constexpr int kT = 33;
         static constexpr int kU = 34;
         static constexpr int kV = 35;
+        static constexpr int kBaklava = 36;
+        static constexpr int kCinnamonBun = 37;
     private:
         static void DisableHiddenApiPolicy(const ElfImage* handle, bool application, bool platform);
         static void InitMembersFromRuntime(JavaVM* jvm, const ElfImage* handle);
@@ -140,6 +149,9 @@ namespace pine {
         static void (*resume_all)(void*);
         static void (*start_gc_critical_section)(void*, void*, art::GcCause, art::CollectorType);
         static void (*end_gc_critical_section)(void*);
+
+        static void* runtime_;
+        static void* (*create_callee_save_method_)(void*);
 
         static void* class_linker_;
         static void (*make_visibly_initialized_)(void*, void*, bool);

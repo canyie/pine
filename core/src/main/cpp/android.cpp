@@ -26,6 +26,9 @@ void (*Android::resume_all)(void*) = nullptr;
 void (*Android::start_gc_critical_section)(void*, void*, art::GcCause, art::CollectorType);
 void (*Android::end_gc_critical_section)(void*) = nullptr;
 
+void* Android::runtime_ = nullptr;
+void* (*Android::create_callee_save_method_)(void*) = nullptr;
+
 void* Android::class_linker_ = nullptr;
 void (*Android::make_visibly_initialized_)(void*, void*, bool) = nullptr;
 
@@ -217,10 +220,21 @@ void Android::InitMembersFromRuntime(JavaVM* jvm, const ElfImage* handle) {
     }
     void** instance_ptr = static_cast<void**>(handle->GetSymbolAddress("_ZN3art7Runtime9instance_E"));
     void* runtime;
-    if (UNLIKELY(!instance_ptr || !(runtime = *instance_ptr))) {
+    if (UNLIKELY(!instance_ptr || !(runtime = runtime_ = *instance_ptr))) {
         LOGE("Unable to retrieve Runtime.");
         return;
     }
+
+#ifdef __LP64__
+    if (version >= kS) {
+        auto required = version >= kCinnamonBun;
+        create_callee_save_method_ = reinterpret_cast<void* (*)(void*)>(handle->GetSymbolAddress("_ZN3art7Runtime22CreateCalleeSaveMethodEv", required));
+        if (UNLIKELY(!create_callee_save_method_)) {
+            if (required) return;
+            LOGW("Runtime::CreateCalleeSaveMethod not found");
+        }
+    }
+#endif
 
     // If SmallIrtAllocator symbols can be found, then the ROM has merged commit "Initially allocate smaller local IRT"
     // This commit added a pointer member between `class_linker_` and `java_vm_`. Need to calibrate offset here.
