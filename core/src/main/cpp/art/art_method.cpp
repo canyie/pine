@@ -298,11 +298,24 @@ void ArtMethod::AfterHook(bool is_inline_hook, bool is_native_or_proxy) {
         }
     }
 
-    if (Android::version >= Android::kQ) {
-        // On Android 10+, a method can be execute with fast interpreter is cached in access flags,
+    if (Android::version >= Android::kQ && Android::version < Android::kT) {
+        // On Android 10 to 12, a method can be execute with fast interpreter is cached in access flags,
         // and we may need to disable fast interpreter for a hooked method.
         // Clear the cached flag (kAccFastInterpreterToInterpreterInvoke) to refresh the state.
+        // Since Android 13 this bit is kAccMemorySharedMethod and must be left alone.
         access_flags &= ~AccessFlags::kFastInterpreterToInterpreterInvoke;
+    }
+
+    if (Android::version >= Android::kS) {
+        // The nterp fast path flags describe the original method entry.
+        // A hooked method no longer enters through nterp, so clear them
+        // and let calls take the regular path. The entry point flag has
+        // a different use for native methods, so only clear it for
+        // non-native methods, as ART does in ClearNterpFastPathFlags.
+        if (!is_native_or_proxy) {
+            access_flags &= ~AccessFlags::kNterpEntryPointFastPath;
+        }
+        access_flags &= ~AccessFlags::kNterpInvokeFastPath;
     }
 
     bool is_native = (access_flags & AccessFlags::kNative) != 0;
