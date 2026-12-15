@@ -315,7 +315,9 @@ void ArtMethod::AfterHook(bool is_inline_hook, bool is_native_or_proxy) {
         // which may cause deadlocks. This is not applicable for hooked methods.
         access_flags &= ~AccessFlags::kFastNative;
         if (Android::version >= Android::kP) {
-            access_flags &= ~AccessFlags::kCriticalNative;
+            access_flags &= ~(Android::version >= Android::kS
+                              ? AccessFlags::kCriticalNative_S
+                              : AccessFlags::kCriticalNative_P);
         }
     }
 
