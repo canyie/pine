@@ -36,6 +36,7 @@ namespace pine {
         static constexpr uint32_t kPublicApi = 0x10000000;
         static constexpr uint32_t kCorePlatformApi = 0x20000000;
         static constexpr uint32_t kFastInterpreterToInterpreterInvoke = 0x40000000;
+        static constexpr uint32_t kIntrinsic = 0x80000000;
     private:
         DISALLOW_IMPLICIT_CONSTRUCTORS(AccessFlags);
     };

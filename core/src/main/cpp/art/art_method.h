@@ -223,6 +223,8 @@ namespace pine::art {
             return code_size;
         }
 
+        void SetNotIntrinsic();
+
         void BackupFrom(ArtMethod* source, void* entry, bool is_inline_hook, bool is_native, bool is_proxy);
 
         void AfterHook(bool is_inline_hook, bool is_native_or_proxy);
@@ -334,6 +336,7 @@ namespace pine::art {
 
         static void (*copy_from)(ArtMethod*, ArtMethod*, size_t);
         static void (*throw_invocation_time_error)(ArtMethod*);
+        static void (*set_not_intrinsic)(ArtMethod*);
 
         static Member<ArtMethod, uint32_t> access_flags_;
         static Member<ArtMethod, void*> entry_point_from_compiled_code_;

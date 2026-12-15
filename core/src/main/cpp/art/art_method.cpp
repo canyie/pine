@@ -24,6 +24,7 @@ void* ArtMethod::ExecuteNterpImpl = nullptr;
 
 void (*ArtMethod::copy_from)(ArtMethod*, ArtMethod*, size_t) = nullptr;
 void (*ArtMethod::throw_invocation_time_error)(ArtMethod*) = nullptr;
+void (*ArtMethod::set_not_intrinsic)(ArtMethod*) = nullptr;
 
 Member<ArtMethod, uint32_t> ArtMethod::access_flags_;
 Member<ArtMethod, void*> ArtMethod::entry_point_from_jni_;
@@ -35,6 +36,9 @@ void ArtMethod::Init(const ElfImage* handle) {
     art_quick_to_interpreter_bridge = handle->GetSymbolAddress("art_quick_to_interpreter_bridge");
     art_quick_generic_jni_trampoline = handle->GetSymbolAddress("art_quick_generic_jni_trampoline");
     ExecuteNterpImpl = handle->GetSymbolAddress("ExecuteNterpImpl", false);
+    // art::ArtMethod::SetNotIntrinsic()
+    set_not_intrinsic = reinterpret_cast<void (*)(ArtMethod*)>(
+            handle->GetSymbolAddress("_ZN3art9ArtMethod15SetNotIntrinsicEv", false));
 
     // Alibaba YunOS AOC runtime?
     if (UNLIKELY(!art_quick_to_interpreter_bridge))
@@ -221,7 +225,28 @@ void ArtMethod::InitMembers(JNIEnv* env, ArtMethod* m1, ArtMethod* m2, ArtMethod
     }
 }
 
+void ArtMethod::SetNotIntrinsic() {
+    if (Android::version < Android::kO) return;
+    if ((GetAccessFlags() & AccessFlags::kIntrinsic) == 0) return;
+    if (LIKELY(set_not_intrinsic)) {
+        // ART clears kAccIntrinsic and the intrinsic ordinal bits, then
+        // reapplies the hiddenapi runtime flags that overlap those bits.
+        set_not_intrinsic(this);
+    } else {
+        // Without the ART helper the ordinal bits cannot be told apart
+        // from the flags they overlap, so only drop kAccIntrinsic itself.
+        // The method is then no longer treated as an intrinsic.
+        SetAccessFlags(GetAccessFlags() & ~AccessFlags::kIntrinsic);
+    }
+}
+
 void ArtMethod::BackupFrom(ArtMethod* source, void* entry, bool is_inline_hook, bool is_native, bool is_proxy) {
+    // Clear the intrinsic state on the source before copying it, so both
+    // the hooked method and the backup stop being intrinsics. A hooked
+    // method must run through its entry point, and the backup must run
+    // the original code, not an intrinsic substitution.
+    source->SetNotIntrinsic();
+
     if (LIKELY(copy_from)) {
         copy_from(this, source, sizeof(void*));
     } else {
