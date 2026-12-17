@@ -23,7 +23,10 @@ namespace pine {
         static constexpr uint32_t kSkipAccessChecks = 0x00080000;
         static constexpr uint32_t kMiranda = 0x00200000;
         static constexpr uint32_t kFastNative = 0x00080000;
-        static constexpr uint32_t kCriticalNative = 0x00200000;
+        // kAccCriticalNative moved in Android 12 (S): it reused the kAccMiranda
+        // value before, and reuses the kAccSkipHiddenapiChecks value since.
+        static constexpr uint32_t kCriticalNative_P = 0x00200000;
+        static constexpr uint32_t kCriticalNative_S = 0x00100000;
         static constexpr uint32_t kDontInline_M = 0x00400000;
         static constexpr uint32_t kCompileDontBother_N = 0x01000000;
         static constexpr uint32_t kCompileDontBother_O_MR1 = 0x02000000;
@@ -37,6 +40,8 @@ namespace pine {
         static constexpr uint32_t kCorePlatformApi = 0x20000000;
         static constexpr uint32_t kFastInterpreterToInterpreterInvoke = 0x40000000;
         static constexpr uint32_t kIntrinsic = 0x80000000;
+        static constexpr uint32_t kNterpEntryPointFastPath = 0x00100000;
+        static constexpr uint32_t kNterpInvokeFastPath = 0x00200000;
     private:
         DISALLOW_IMPLICIT_CONSTRUCTORS(AccessFlags);
     };
