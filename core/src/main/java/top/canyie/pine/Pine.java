@@ -351,27 +351,32 @@ public final class Pine {
         }
 
         String bridgeMethodName;
+        Class<?> returnType;
         // FIXME: WARNING: The following code will cause parameter types and return type to be initialized!!!
         if (method instanceof Method) {
             hookRecord.paramTypes = ((Method) method).getParameterTypes();
-            Class<?> returnType = ((Method) method).getReturnType();
+            returnType = ((Method) method).getReturnType();
             bridgeMethodName = returnType.isPrimitive() ? returnType.getName() + "Bridge" : "objectBridge";
         } else {
             hookRecord.paramTypes = ((Constructor<?>) method).getParameterTypes();
             // Constructor is actually a method named <init> and its return type is void.
+            returnType = void.class;
             bridgeMethodName = "voidBridge";
         }
 
         hookRecord.paramNumber = hookRecord.paramTypes.length;
 
-        hookRecord.bridge = PineConfig.sdkLevel == Build.VERSION_CODES.M && arch == ARCH_ARM64
+        // On O+ a typed DEX bridge keeps receiver/arguments in ART GC roots from method entry.
+        boolean typedBridge = PineConfig.sdkLevel >= Build.VERSION_CODES.O;
+        hookRecord.bridge = typedBridge ? TypedBridge.create(hookRecord, returnType)
+                : PineConfig.sdkLevel == Build.VERSION_CODES.M && arch == ARCH_ARM64
                 ? Arm64MarshmallowEntry.getBridge(bridgeMethodName, hookRecord.paramNumber)
                 : sBridgeMethods.get(bridgeMethodName);
         if (hookRecord.bridge == null)
             throw new AssertionError("Cannot find bridge method for " + method);
 
         Method backup = hook0(thread, declaring, hookRecord, method, hookRecord.bridge, isInlineHook,
-                jni, proxy);
+                jni, proxy, typedBridge);
 
         if (backup == null)
             throw new RuntimeException("Failed to hook method " + method);
@@ -494,15 +499,40 @@ public final class Pine {
         // native entry of JNI method may be changed by RegisterNatives and UnregisterNatives,
         // so we need to update them when invoke backup method.
         Member origin = hookRecord.target;
+        if (origin == null) {
+            Log.w(TAG, "Target method is null!!!");
+            return null;
+        }
         Method backup = hookRecord.backup;
+        if (backup == null) {
+            Log.w(TAG, "Backup method is null for " + hookRecord.target);
+            return null;
+        }
         Class<?> declaring = origin.getDeclaringClass();
         syncMethodInfo(origin, backup, hookRecord.skipUpdateDeclaringClass);
         // FIXME: GC happens here (you can add Runtime.getRuntime().gc() to test) will crash backup calling
-        Object result = backup.invoke(thisObject, args);
-        // Explicit use declaring_class object to ensure it has reference on stack
-        // and avoid being moved by gc. (invalid for now)
-        declaring.getClass();
-        return result;
+        try {
+            Object result = backup.invoke(thisObject, args);
+            // Explicit use declaring_class object to ensure it has reference on stack
+            // and avoid being moved by gc. (invalid for now)
+            declaring.getClass();
+            return result;
+        } catch (Throwable e) {
+            // 为了规避以下问题, 主要机型: PJH110
+            // java.lang.IllegalArgumentException: Expected receiver of type android.content.ContextWrapper, but got java.lang.String
+            //	at java.lang.reflect.Method.invoke(Native Method)
+            //	at top.canyie.pine.Pine.a(TbsSdkJava:14)
+            //	at top.canyie.pine.Pine$CallFrame.e(TbsSdkJava:7)
+            //	at top.canyie.pine.Pine.n(TbsSdkJava:109)
+            //	at top.canyie.pine.entry.Arm64Entry.handleBridge(TbsSdkJava:324)
+            //	at top.canyie.pine.entry.Arm64Entry.objectBridge(TbsSdkJava:1)
+            //	at com.umeng.commonsdk.internal.c.workEvent(TbsSdkJava:195)
+            //	at com.umeng.commonsdk.framework.UMWorkDispatch.handleEvent(TbsSdkJava:44)
+            //	at com.umeng.commonsdk.framework.UMWorkDispatch.access$000(TbsSdkJava:1)
+            //	at com.umeng.commonsdk.framework.UMWorkDispatch$1.handleMessage(TbsSdkJava:32)
+            //	at android.os.Handler.dispatchMessage(Handler.java:112)
+        }
+        return null;
     }
 
     /**
@@ -814,7 +844,7 @@ public final class Pine {
 
     private static native Method hook0(long thread, Class<?> declaring, HookRecord hookRecord,
                                        Member target, Method bridge, boolean isInlineHook,
-                                       boolean jni, boolean proxy);
+                                       boolean jni, boolean proxy, boolean typedBridge);
 
     private static native Method hookReplace0(long thread, Class<?> declaring, HookRecord hookRecord,
                                               Member target, Method replacement, Method backup,
